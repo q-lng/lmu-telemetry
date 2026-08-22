@@ -1480,7 +1480,7 @@ export default function TelemetryViewer() {
     // overlay is reference-lap-only by construction, not a special case.
     function withOverlayColumns(
       base: ChannelSeries,
-      extras: { key: string; label: string; color: string; dash?: number[]; series: ChannelSeries; column: string }[],
+      extras: { key: string; label: string; color: string; dash?: number[]; series: ChannelSeries; column: string; scale?: number }[],
     ): { series: ChannelSeries; columnStyles: { label: string; color: string; dash?: number[] }[] } {
       const baseCol = base.valueColumns[0];
       const columnStyles = [{ label: base.name, color: nextColor(base.name) }, ...extras.map((m) => ({ label: m.label, color: m.color, dash: m.dash }))];
@@ -1488,15 +1488,41 @@ export default function TelemetryViewer() {
       const values: ChannelSeries['values'] = { ...base.values };
       extras.forEach((m) => {
         const raw = m.series.values[m.column];
-        values[m.key] =
+        const resampled =
           m.series.kind === 'continuous'
             ? resampleContinuous(m.series.t, raw as (number | null)[], base.t)
             : resampleStep(m.series.t, raw, base.t);
+        // These overlays share the base channel's own 0-100 y-scale (no
+        // separate axis) rather than each getting a fixed data-unit value —
+        // TC/ABS are booleans that would otherwise sit invisibly flat at 0/1
+        // against Throttle/Brake's 0-100 range, and Brakes Force is a
+        // normalized ~0-0.5 fraction with the same problem. `scale` maps a
+        // signal's own natural range onto that shared scale instead.
+        values[m.key] = m.scale && m.scale !== 1 ? resampled.map((v) => (v == null ? v : v * m.scale!)) : resampled;
       });
       return {
         series: { ...base, valueColumns: [baseCol, ...extras.map((m) => m.key)], values },
         columnStyles,
       };
+    }
+
+    // Boolean event channels (TC, ABS) resample to plain 0/1 — scaled up to
+    // fill Throttle/Brake's own 0-100 range so an active state reads as a
+    // clear full-height band instead of a hairline at the very bottom.
+    const BOOLEAN_OVERLAY_SCALE = 100;
+
+    // Largest finite value across every column's already-fetched samples —
+    // used to scale Brakes Force's ~0-0.5 normalized fraction onto the same
+    // shared axis as the boolean overlays above, by observed peak rather
+    // than a guessed fixed unit conversion.
+    function maxAcrossColumns(series: ChannelSeries): number {
+      let max = 0;
+      series.valueColumns.forEach((col) => {
+        for (const v of series.values[col]) {
+          if (typeof v === 'number' && Number.isFinite(v) && v > max) max = v;
+        }
+      });
+      return max;
     }
 
     for (const item of layout) {
@@ -1516,16 +1542,32 @@ export default function TelemetryViewer() {
             const rawSeries = withXAxis(seriesByName[c]);
             const { series: alignedSeries, compares } = alignEventCompares(rawSeries, buildLaneCompares([c], rawSeries));
 
-            const extras: { key: string; label: string; color: string; dash?: number[]; series: ChannelSeries; column: string }[] = [];
+            const extras: { key: string; label: string; color: string; dash?: number[]; series: ChannelSeries; column: string; scale?: number }[] = [];
             if (item.special === 'pedals' && c === THROTTLE_CHANNEL && item.throttleTC && seriesByName[TC_CHANNEL]) {
-              extras.push({ key: TC_CHANNEL, label: TC_CHANNEL, color: TC_COLOR, series: withXAxis(seriesByName[TC_CHANNEL]), column: 'value' });
+              extras.push({
+                key: TC_CHANNEL,
+                label: TC_CHANNEL,
+                color: TC_COLOR,
+                series: withXAxis(seriesByName[TC_CHANNEL]),
+                column: 'value',
+                scale: BOOLEAN_OVERLAY_SCALE,
+              });
             }
             if (item.special === 'pedals' && c === BRAKE_CHANNEL && item.brakeExtras) {
               if (seriesByName[ABS_CHANNEL]) {
-                extras.push({ key: ABS_CHANNEL, label: ABS_CHANNEL, color: ABS_COLOR, series: withXAxis(seriesByName[ABS_CHANNEL]), column: 'value' });
+                extras.push({
+                  key: ABS_CHANNEL,
+                  label: ABS_CHANNEL,
+                  color: ABS_COLOR,
+                  series: withXAxis(seriesByName[ABS_CHANNEL]),
+                  column: 'value',
+                  scale: BOOLEAN_OVERLAY_SCALE,
+                });
               }
               if (seriesByName[BRAKES_FORCE_CHANNEL]) {
                 const bfSeries = withXAxis(seriesByName[BRAKES_FORCE_CHANNEL]);
+                const bfPeak = maxAcrossColumns(bfSeries);
+                const bfScale = bfPeak > 0 ? 100 / bfPeak : 1;
                 bfSeries.valueColumns.forEach((col, i) => {
                   extras.push({
                     key: col,
@@ -1534,6 +1576,7 @@ export default function TelemetryViewer() {
                     dash: CORNER_STYLE[i]?.dash,
                     series: bfSeries,
                     column: col,
+                    scale: bfScale,
                   });
                 });
               }
