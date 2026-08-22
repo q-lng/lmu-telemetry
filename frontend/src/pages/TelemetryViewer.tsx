@@ -1483,8 +1483,8 @@ export default function TelemetryViewer() {
       extras: { key: string; label: string; color: string; dash?: number[]; series: ChannelSeries; column: string; scale?: number }[],
     ): { series: ChannelSeries; columnStyles: { label: string; color: string; dash?: number[] }[] } {
       const baseCol = base.valueColumns[0];
-      const columnStyles = [{ label: base.name, color: nextColor(base.name) }, ...extras.map((m) => ({ label: m.label, color: m.color, dash: m.dash }))];
-      if (extras.length === 0) return { series: base, columnStyles };
+      const baseStyle = { label: base.name, color: nextColor(base.name) };
+      if (extras.length === 0) return { series: base, columnStyles: [baseStyle] };
       const values: ChannelSeries['values'] = { ...base.values };
       extras.forEach((m) => {
         const raw = m.series.values[m.column];
@@ -1500,9 +1500,12 @@ export default function TelemetryViewer() {
         // signal's own natural range onto that shared scale instead.
         values[m.key] = m.scale && m.scale !== 1 ? resampled.map((v) => (v == null ? v : v * m.scale!)) : resampled;
       });
+      // Base channel goes LAST — uPlot paints series in array order, each on
+      // top of the previous, so Throttle/Brake's own trace stays visually in
+      // front of the overlays instead of getting buried under them.
       return {
-        series: { ...base, valueColumns: [baseCol, ...extras.map((m) => m.key)], values },
-        columnStyles,
+        series: { ...base, valueColumns: [...extras.map((m) => m.key), baseCol], values },
+        columnStyles: [...extras.map((m) => ({ label: m.label, color: m.color, dash: m.dash })), baseStyle],
       };
     }
 
