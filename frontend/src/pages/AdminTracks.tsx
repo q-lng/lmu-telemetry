@@ -13,9 +13,9 @@ import {
 } from '../api';
 import type { DlcCatalogEntry, TrackCatalogEntry } from '../types';
 import { t } from '../i18n';
-import { Flag } from '../components/flags';
 import { PencilIcon } from '../components/icons';
 import { AssetThumbnail, UploadButton } from '../components/AdminAssetUpload';
+import { CountryPicker } from '../components/CountryPicker';
 
 interface RowProps {
   track: TrackCatalogEntry;
@@ -52,8 +52,9 @@ function TrackRow({ track, dlcs, onChange }: RowProps) {
     }
   }
 
-  async function saveCountry() {
-    const trimmed = countryDraft.trim().toUpperCase();
+  async function saveCountry(code: string) {
+    const trimmed = code.trim().toUpperCase();
+    setCountryDraft(trimmed);
     if (!trimmed || trimmed === track.country) {
       setCountryDraft(track.country);
       return;
@@ -168,20 +169,7 @@ function TrackRow({ track, dlcs, onChange }: RowProps) {
         )}
       </td>
       <td>
-        <div className="admin-track-country">
-          <Flag country={countryDraft || track.country} size={16} />
-          <input
-            className="admin-track-country-input"
-            value={countryDraft}
-            maxLength={2}
-            disabled={busy === 'country'}
-            onChange={(e) => setCountryDraft(e.target.value.toUpperCase())}
-            onBlur={saveCountry}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            }}
-          />
-        </div>
+        <CountryPicker value={countryDraft} onChange={saveCountry} disabled={busy === 'country'} />
       </td>
       <td>
         <select value={track.dlcSlug ?? ''} disabled={busy === 'dlc'} onChange={(e) => saveDlc(e.target.value)}>
@@ -274,14 +262,7 @@ function AddTrackForm({ onAdded, prefill }: { onAdded: (track: TrackCatalogEntry
     >
       <input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={t('adminTracks.slugPlaceholder')} disabled={busy} />
       <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('adminTracks.namePlaceholder')} disabled={busy} />
-      <input
-        value={country}
-        onChange={(e) => setCountry(e.target.value.toUpperCase())}
-        placeholder={t('adminTracks.countryPlaceholder')}
-        maxLength={2}
-        style={{ width: 60 }}
-        disabled={busy}
-      />
+      <CountryPicker value={country} onChange={setCountry} placeholder={t('adminTracks.countryPlaceholder')} disabled={busy} />
       <button className="auth-submit" type="submit" disabled={busy || !slug.trim() || !name.trim() || country.trim().length !== 2}>
         {busy ? t('admin.saving') : t('adminTracks.add')}
       </button>

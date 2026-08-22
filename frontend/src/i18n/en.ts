@@ -299,7 +299,7 @@ export const en = {
   'adminTrackCalibration.saved': 'Saved.',
   'adminTracks.slugPlaceholder': 'Slug (e.g. monza)…',
   'adminTracks.namePlaceholder': 'Full track name…',
-  'adminTracks.countryPlaceholder': 'CC',
+  'adminTracks.countryPlaceholder': 'Country…',
   'adminTracks.add': 'Add track',
   'adminTracks.unmatchedTitle': 'Track names with no catalog entry',
   'adminTracks.unmatchedHint': 'Seen in uploaded sessions, but no track page/leaderboard/map exists for them yet.',
