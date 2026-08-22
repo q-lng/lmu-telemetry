@@ -3326,26 +3326,83 @@ body {
   color: var(--secondary-ink);
 }
 
-.admin-track-country {
+.country-picker-wrap {
+  position: relative;
+  display: inline-block;
+  min-width: 140px;
+}
+
+.country-picker-input-row {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.admin-track-country-input {
-  width: 40px;
   background: var(--surface-2);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  padding: 4px 6px;
-  font-size: calc(1rem * 13 / 16);
+  padding: 4px 8px;
+}
+
+.country-picker-input-row:hover,
+.country-picker-input-row:focus-within {
+  border-color: var(--border);
+}
+
+.country-picker-input-row input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: none;
   color: var(--primary-ink);
+  font-size: calc(1rem * 13 / 16);
+}
+
+.country-picker-input-row input:focus {
+  outline: none;
+}
+
+.country-picker-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 220px;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.country-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: none;
+  text-align: left;
+  color: var(--primary-ink);
+}
+
+.country-picker-option:hover {
+  background: var(--surface-2);
+}
+
+.country-picker-option span:first-of-type {
+  flex: 1;
+}
+
+.country-picker-code {
+  color: var(--muted-ink);
+  font-size: calc(1rem * 11 / 16);
   text-transform: uppercase;
 }
 
-.admin-track-country-input:hover,
-.admin-track-country-input:focus {
-  border-color: var(--border);
+.country-picker-empty {
+  padding: 8px 10px;
+  color: var(--muted-ink);
+  font-size: calc(1rem * 12 / 16);
 }
 
 .admin-track-asset {
@@ -3570,6 +3627,27 @@ input[type='range']::-moz-range-track {
 .admin-preset-list > button:hover:not(:disabled) {
   color: var(--primary-ink);
   border-color: var(--muted-ink);
+}
+
+.admin-unmatched-tracks {
+  margin-bottom: 16px;
+}
+
+.admin-unmatched-tracks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.admin-unmatched-track-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px 6px 12px;
 }
 
 .admin-toggle-row {
