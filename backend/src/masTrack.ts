@@ -1,26 +1,34 @@
 import zlib from 'node:zlib';
 
-// LMU/rFactor2 .mas track content files: a proprietary binary header of
-// variable size (seen ranging from ~400 bytes to several KB across
-// different files — not fixed, must be located dynamically) followed by a
-// standard zlib stream (RFC 1950) holding the track's plain-text INI-like
-// definition (sections like [Waypoint], [Features]...). Scans for a valid
-// zlib header (CMF byte 0x78, with the CMF*256+FLG checksum divisible by
-// 31) and actually attempts inflation at each candidate rather than
-// stopping at the first 0x78 byte — large files can contain incidental
-// 0x78 bytes before the real stream that look like a valid header but fail
-// to inflate.
+// LMU/rFactor2 .mas track content files: a container of several
+// independently zlib-compressed (RFC 1950) resources — textures, materials,
+// and, for a track's .mas, the plain-text INI-like track definition
+// (sections like [Waypoint], [Features]...) — preceded by a proprietary
+// binary header of variable size (seen ranging from ~400 bytes to several KB
+// across different files — not fixed, must be located dynamically). Scans
+// for a valid zlib header (CMF byte 0x78, with the CMF*256+FLG checksum
+// divisible by 31) and actually attempts inflation at each candidate rather
+// than stopping at the first 0x78 byte — large files can contain incidental
+// 0x78 bytes before a real stream that look like a valid header but fail to
+// inflate. Crucially, the FIRST stream that inflates successfully isn't
+// necessarily the right one either: a real Silverstone .mas has 12 separate
+// valid streams, with the waypoint text only in the 5th — so every
+// successfully-inflated candidate is checked for actual waypoint content
+// before being accepted, rather than returning on the first successful
+// inflation.
 export function extractMasContent(data: Buffer): Buffer {
   for (let i = 0; i < data.length - 1; i++) {
     if (data[i] !== 0x78) continue;
     const cmf = data[i];
     const flg = data[i + 1];
     if ((cmf & 0x0f) !== 8 || (cmf * 256 + flg) % 31 !== 0) continue;
+    let out: Buffer;
     try {
-      return zlib.inflateSync(data.subarray(i));
+      out = zlib.inflateSync(data.subarray(i));
     } catch {
       continue;
     }
+    if (out.includes('wp_pos=')) return out;
   }
   throw new Error('NO_ZLIB_STREAM');
 }
