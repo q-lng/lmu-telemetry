@@ -400,6 +400,12 @@ export function fetchAdminTracks(): Promise<TrackCatalogEntry[]> {
   return getJson<{ tracks: TrackCatalogEntry[] }>('/api/admin/tracks').then((r) => r.tracks);
 }
 
+// Track names seen in uploaded sessions with no matching catalog entry yet —
+// see backend/src/tracks.ts's listUnmatchedTrackNames.
+export function fetchUnmatchedTrackNames(): Promise<string[]> {
+  return getJson<{ names: string[] }>('/api/admin/tracks/unmatched').then((r) => r.names);
+}
+
 export function createAdminTrack(entry: { slug: string; name: string; country: string }): Promise<TrackCatalogEntry> {
   return postJson<TrackCatalogEntry>('/api/admin/tracks', entry);
 }

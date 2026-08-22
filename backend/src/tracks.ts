@@ -99,6 +99,20 @@ export async function findTrackCatalogEntryByName(name: string): Promise<TrackCa
   return rows[0] ? withAssets(rows[0]) : null;
 }
 
+// Session uploads (files.ts) never touch the tracks catalog — a session's
+// raw metadata.TrackName is just stored as free text on telemetry_files, with
+// no link to a `tracks` row. This surfaces the gap for the admin: distinct
+// track names actually seen in uploaded sessions that don't exactly match any
+// catalog entry yet (see findTrackCatalogEntryByName's exact-match lookup) —
+// so a missing track can be spotted and added instead of discovered by
+// accident when its map/leaderboard doesn't show up.
+export async function listUnmatchedTrackNames(): Promise<string[]> {
+  const rows = await pgQuery<{ track: string }>(
+    `SELECT DISTINCT track FROM telemetry_files WHERE track IS NOT NULL AND track NOT IN (SELECT name FROM tracks) ORDER BY track`,
+  );
+  return rows.map((r) => r.track);
+}
+
 export async function createTrack(entry: { slug: string; name: string; country: string }): Promise<TrackCatalogEntry> {
   await pgQuery(`INSERT INTO tracks (slug, name, country) VALUES ($1, $2, $3)`, [entry.slug, entry.name, entry.country]);
   return (await findTrackBySlug(entry.slug))!;

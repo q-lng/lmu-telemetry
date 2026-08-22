@@ -4,6 +4,7 @@ import {
   createAdminTrack,
   fetchAdminDlcs,
   fetchAdminTracks,
+  fetchUnmatchedTrackNames,
   swapTrackMapStyle,
   updateAdminTrack,
   uploadTrackMap,
@@ -222,9 +223,27 @@ function TrackRow({ track, dlcs, onChange }: RowProps) {
   );
 }
 
-function AddTrackForm({ onAdded }: { onAdded: (track: TrackCatalogEntry) => void }) {
-  const [slug, setSlug] = useState('');
-  const [name, setName] = useState('');
+// Best-effort slugify for the "add from unmatched name" prefill — just a
+// starting point, the admin can still edit it before submitting (SLUG_RE on
+// the backend is the real validation).
+function suggestSlug(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
+
+interface TrackPrefill {
+  slug: string;
+  name: string;
+}
+
+function AddTrackForm({ onAdded, prefill }: { onAdded: (track: TrackCatalogEntry) => void; prefill?: TrackPrefill }) {
+  const [slug, setSlug] = useState(prefill?.slug ?? '');
+  const [name, setName] = useState(prefill?.name ?? '');
   const [country, setCountry] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -271,11 +290,38 @@ function AddTrackForm({ onAdded }: { onAdded: (track: TrackCatalogEntry) => void
   );
 }
 
+/** Track names seen in uploaded sessions (telemetry_files.track) with no
+ * exact-matching catalog row yet — see backend/src/tracks.ts's
+ * listUnmatchedTrackNames. Session uploads never touch the tracks catalog, so
+ * without this an admin only discovers a missing track by accident (map/
+ * leaderboard silently not showing up on that session's track page). */
+function UnmatchedTracksList({ names, onPick }: { names: string[]; onPick: (name: string) => void }) {
+  if (names.length === 0) return null;
+  return (
+    <div className="admin-unmatched-tracks">
+      <strong>{t('adminTracks.unmatchedTitle')}</strong>
+      <p className="field-hint">{t('adminTracks.unmatchedHint')}</p>
+      <div className="admin-unmatched-tracks-list">
+        {names.map((name) => (
+          <div className="admin-unmatched-track-pill" key={name}>
+            <span>{name}</span>
+            <button className="modal-table-action" onClick={() => onPick(name)}>
+              {t('adminTracks.unmatchedAdd')}
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Embedded as the Tracks tab of /admin/content (see AdminContent.tsx) — no
  * page-shell/heading of its own, the parent page owns that. */
 export function TracksAdminPanel() {
   const [tracks, setTracks] = useState<TrackCatalogEntry[] | null>(null);
   const [dlcs, setDlcs] = useState<DlcCatalogEntry[]>([]);
+  const [unmatchedNames, setUnmatchedNames] = useState<string[]>([]);
+  const [prefill, setPrefill] = useState<TrackPrefill | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function refresh() {
@@ -284,8 +330,13 @@ export function TracksAdminPanel() {
       .catch((err) => setError((err as Error).message));
   }
 
+  function refreshUnmatched() {
+    fetchUnmatchedTrackNames().then(setUnmatchedNames);
+  }
+
   useEffect(() => {
     refresh();
+    refreshUnmatched();
     fetchAdminDlcs().then(setDlcs);
   }, []);
 
@@ -297,7 +348,17 @@ export function TracksAdminPanel() {
     <div>
       <p className="field-hint">{t('adminTracks.subtitle')}</p>
 
-      <AddTrackForm onAdded={(created) => setTracks((prev) => [...(prev ?? []), created])} />
+      <UnmatchedTracksList names={unmatchedNames} onPick={(name) => setPrefill({ name, slug: suggestSlug(name) })} />
+
+      <AddTrackForm
+        key={prefill?.name ?? 'blank'}
+        prefill={prefill ?? undefined}
+        onAdded={(created) => {
+          setTracks((prev) => [...(prev ?? []), created]);
+          setPrefill(null);
+          refreshUnmatched();
+        }}
+      />
 
       {error && <div className="auth-error">{error}</div>}
       {!tracks ? (

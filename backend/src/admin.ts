@@ -29,6 +29,7 @@ import {
   createTrack,
   findTrackBySlug,
   listTracks,
+  listUnmatchedTrackNames,
   updateTrack,
   updateTrackMapCalibration,
   SLUG_RE,
@@ -292,6 +293,10 @@ export async function registerAdmin(app: FastifyInstance): Promise<void> {
 
   app.get('/api/admin/tracks', { preHandler: requireAdmin }, async (_req, reply) => {
     reply.send({ tracks: await listTracks() });
+  });
+
+  app.get('/api/admin/tracks/unmatched', { preHandler: requireAdmin }, async (_req, reply) => {
+    reply.send({ names: await listUnmatchedTrackNames() });
   });
 
   app.post<{ Body: { slug?: string; name?: string; country?: string } }>(

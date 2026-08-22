@@ -3572,6 +3572,27 @@ input[type='range']::-moz-range-track {
   border-color: var(--muted-ink);
 }
 
+.admin-unmatched-tracks {
+  margin-bottom: 16px;
+}
+
+.admin-unmatched-tracks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.admin-unmatched-track-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 6px 8px 6px 12px;
+}
+
 .admin-toggle-row {
   display: flex;
   align-items: center;
