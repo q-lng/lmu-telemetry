@@ -253,6 +253,10 @@ export async function registerTracks(app: FastifyInstance): Promise<void> {
     // resolves right after send() is called (before the stream has piped any
     // bytes), and Fastify finalizes the response early — 200 with
     // Content-Length: 0 and an empty body, for every file, every time.
-    return reply.type(found.contentType).send(found.stream);
+    // No caching — track photos/maps get re-uploaded or regenerated under the
+    // exact same filename (e.g. re-running "Generate from .mas"), and a
+    // browser silently serving a stale cached copy after that looks
+    // identical to a real data/calibration bug from the admin's side.
+    return reply.header('Cache-Control', 'no-store').type(found.contentType).send(found.stream);
   });
 }
