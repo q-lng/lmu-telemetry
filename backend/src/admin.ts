@@ -30,6 +30,7 @@ import {
   findTrackBySlug,
   listTracks,
   listUnmatchedTrackNames,
+  renameTrack,
   updateTrack,
   updateTrackMapCalibration,
   SLUG_RE,
@@ -363,6 +364,28 @@ export async function registerAdmin(app: FastifyInstance): Promise<void> {
       }
       const updated = await updateTrack(req.params.slug, patch);
       reply.send(updated);
+    },
+  );
+
+  app.patch<{ Params: { slug: string }; Body: { newSlug?: string } }>(
+    '/api/admin/tracks/:slug/slug',
+    { preHandler: requireAdmin },
+    async (req, reply) => {
+      const target = await findTrackBySlug(req.params.slug);
+      if (!target) {
+        reply.code(404).send({ error: 'TRACK_NOT_FOUND' });
+        return;
+      }
+      const newSlug = (req.body?.newSlug ?? '').trim().toLowerCase();
+      if (!SLUG_RE.test(newSlug)) {
+        reply.code(400).send({ error: 'INVALID_SLUG' });
+        return;
+      }
+      if (newSlug !== req.params.slug && (await findTrackBySlug(newSlug))) {
+        reply.code(409).send({ error: 'SLUG_ALREADY_USED' });
+        return;
+      }
+      reply.send(await renameTrack(req.params.slug, newSlug));
     },
   );
 
