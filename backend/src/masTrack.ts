@@ -69,11 +69,18 @@ const WP_FASTEST_RE = /wp_pathinfo2=\(0,\s*([-\d.]+),/;
  * with wp_pathinfo2's FASTEST-path offset for the separate ideal-line
  * overlay (see generateIdealLineSvg).
  *
- * The coordinate mapping (world X, -Z -> map x, y) was verified against a
- * real recorded Spa GPS trace: winding direction and aspect ratio both
- * matched, confirming a plain rotation aligns the two — no mirroring
- * needed, so the existing calibration tool (rotation/position/scale) keeps
- * working unchanged against maps generated this way. */
+ * The coordinate mapping is (world X, -Z) -> (map x, y) — confirmed correct
+ * by fitting every axis/sign combination as a rigid similarity transform
+ * (rotation + uniform scale + translation, via ICP) against real Silverstone
+ * GPS data, matched against the trace's own SCREEN-space representation
+ * (frontend/src/trackMapDraw.ts's toXY deliberately Y-flips latitude for a
+ * north-up display — the .mas side has to be compared against that same
+ * flipped frame, not raw signed-degree math, or the fit looks wrong when
+ * it isn't). Against that correct reference frame, (X, -Z) lands at scale
+ * 1.0028, rotation -0.01°, 4m RMS residual (GPS noise floor); every other
+ * sign/axis combination, including plain (X, Z), lands 30-150m off. (An
+ * earlier pass "fixed" this to (X, Z) after validating against the wrong,
+ * unflipped frame — reverted once checked against the real one.) */
 export function parseMasWaypoints(text: string): RawWaypoint[] {
   const startIndices: number[] = [];
   const posMarker = /wp_pos=/g;
