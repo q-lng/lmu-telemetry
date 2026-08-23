@@ -417,6 +417,10 @@ export function updateAdminTrack(
   return patchJson<TrackCatalogEntry>(`/api/admin/tracks/${encodeURIComponent(slug)}`, patch);
 }
 
+export function renameAdminTrack(slug: string, newSlug: string): Promise<TrackCatalogEntry> {
+  return patchJson<TrackCatalogEntry>(`/api/admin/tracks/${encodeURIComponent(slug)}/slug`, { newSlug });
+}
+
 export function updateAdminTrackMapCalibration(
   slug: string,
   patch: { rotationDeg?: number; offsetX?: number; offsetY?: number; scale?: number },

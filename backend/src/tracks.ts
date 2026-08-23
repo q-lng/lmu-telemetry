@@ -118,6 +118,29 @@ export async function createTrack(entry: { slug: string; name: string; country: 
   return (await findTrackBySlug(entry.slug))!;
 }
 
+/** Renames a track's slug — its primary key, with nothing else in the
+ * schema foreign-keying to it (leaderboards/sessions resolve by the raw
+ * TrackName string, never by slug), so the DB side is a plain key update.
+ * The slug is also a file-naming prefix on disk (`<slug>-map.svg`,
+ * `<slug>.png`, ...), so every existing asset file gets renamed alongside
+ * it — matched by exact name or `<oldSlug>.`/`<oldSlug>-` prefix, not a
+ * bare substring match, so e.g. renaming "spa" never touches a
+ * differently-slugged "spa2"'s files. */
+export function renameTrackAssets(oldSlug: string, newSlug: string): void {
+  if (!fs.existsSync(TRACK_PHOTOS_DIR)) return;
+  for (const file of fs.readdirSync(TRACK_PHOTOS_DIR)) {
+    if (file !== oldSlug && !file.startsWith(`${oldSlug}.`) && !file.startsWith(`${oldSlug}-`)) continue;
+    const suffix = file.slice(oldSlug.length);
+    fs.renameSync(path.join(TRACK_PHOTOS_DIR, file), path.join(TRACK_PHOTOS_DIR, `${newSlug}${suffix}`));
+  }
+}
+
+export async function renameTrack(oldSlug: string, newSlug: string): Promise<TrackCatalogEntry | null> {
+  await pgQuery(`UPDATE tracks SET slug = $2 WHERE slug = $1`, [oldSlug, newSlug]);
+  renameTrackAssets(oldSlug, newSlug);
+  return findTrackBySlug(newSlug);
+}
+
 export interface TrackPatch {
   name?: string;
   country?: string;

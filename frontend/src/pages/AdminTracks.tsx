@@ -5,6 +5,7 @@ import {
   fetchAdminDlcs,
   fetchAdminTracks,
   fetchUnmatchedTrackNames,
+  renameAdminTrack,
   swapTrackMapStyle,
   updateAdminTrack,
   uploadTrackMap,
@@ -26,12 +27,15 @@ interface RowProps {
 function TrackRow({ track, dlcs, onChange }: RowProps) {
   const [editingName, setEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState(track.name);
+  const [editingSlug, setEditingSlug] = useState(false);
+  const [slugDraft, setSlugDraft] = useState(track.slug);
   const [countryDraft, setCountryDraft] = useState(track.country);
-  const [busy, setBusy] = useState<'name' | 'country' | 'dlc' | 'photo' | 'map' | 'mas' | 'swap' | null>(null);
+  const [busy, setBusy] = useState<'name' | 'slug' | 'country' | 'dlc' | 'photo' | 'map' | 'mas' | 'swap' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [photoVersion, setPhotoVersion] = useState(0);
 
   useEffect(() => setNameDraft(track.name), [track.name]);
+  useEffect(() => setSlugDraft(track.slug), [track.slug]);
   useEffect(() => setCountryDraft(track.country), [track.country]);
 
   async function saveName() {
@@ -47,6 +51,30 @@ function TrackRow({ track, dlcs, onChange }: RowProps) {
       onChange(await updateAdminTrack(track.slug, { name: trimmed }));
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Renaming the slug moves every asset file on disk (see backend's
+  // renameTrackAssets) and changes the track's public URL — existing links
+  // to the old /tracks/<slug> page break, so this isn't quite as casual as
+  // the other inline edits, but nothing else in the app references the slug
+  // as a foreign key (leaderboards/sessions resolve by track name).
+  async function saveSlug() {
+    const trimmed = slugDraft.trim().toLowerCase();
+    setEditingSlug(false);
+    if (!trimmed || trimmed === track.slug) {
+      setSlugDraft(track.slug);
+      return;
+    }
+    setBusy('slug');
+    setError(null);
+    try {
+      onChange(await renameAdminTrack(track.slug, trimmed));
+    } catch (err) {
+      setError((err as Error).message);
+      setSlugDraft(track.slug);
     } finally {
       setBusy(null);
     }
@@ -138,9 +166,32 @@ function TrackRow({ track, dlcs, onChange }: RowProps) {
   return (
     <tr>
       <td>
-        <Link to={`/tracks/${track.slug}`} className="admin-track-slug">
-          /tracks/{track.slug}
-        </Link>
+        {editingSlug ? (
+          <input
+            className="admin-pseudo-input"
+            value={slugDraft}
+            autoFocus
+            disabled={busy === 'slug'}
+            onChange={(e) => setSlugDraft(e.target.value)}
+            onBlur={saveSlug}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              if (e.key === 'Escape') {
+                setSlugDraft(track.slug);
+                setEditingSlug(false);
+              }
+            }}
+          />
+        ) : (
+          <div className="admin-pseudo-cell">
+            <Link to={`/tracks/${track.slug}`} className="admin-track-slug">
+              /tracks/{track.slug}
+            </Link>
+            <button className="admin-edit-trigger" disabled={busy === 'slug'} onClick={() => setEditingSlug(true)} title={t('adminTracks.editSlug')}>
+              <PencilIcon size={12} />
+            </button>
+          </div>
+        )}
       </td>
       <td>
         {editingName ? (

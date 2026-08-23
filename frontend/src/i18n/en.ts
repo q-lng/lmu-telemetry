@@ -267,6 +267,7 @@ export const en = {
   'car.sessionsComingSoon': 'Linking sessions to a specific car — coming soon.',
 
   'adminTracks.title': 'Tracks',
+  'adminTracks.editSlug': 'Edit page name (changes the public URL)',
   'adminTracks.subtitle': 'Manage the track catalog — name, country flag, hero photo, map.',
   'adminTracks.colSlug': 'Page',
   'adminTracks.colName': 'Name',
@@ -519,6 +520,8 @@ export const en = {
   'errors.NO_IDEAL_LINE': "This track has no ideal-line overlay yet — generate the map from a .mas file first",
   'errors.INVALID_IDEAL_LINE_WIDTH': 'Invalid ideal line width',
   'errors.TRACK_NOT_FOUND': 'Track not found',
+  'errors.INVALID_SLUG': 'Invalid page name (lowercase letters, digits, and dashes only)',
+  'errors.SLUG_ALREADY_USED': 'This page name is already used by another track',
   'errors.FILE_TOO_LARGE': 'File too large',
   'errors.SERVER_ERROR': 'Something went wrong on the server',
   'errors.UNKNOWN': 'Something went wrong',
