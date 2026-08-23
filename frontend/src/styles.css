@@ -2591,6 +2591,14 @@ body {
   min-width: 0;
 }
 
+/* Save shares the row with the Reset button here, instead of stretching to
+   the full width .auth-submit normally uses. */
+.calibration-slider-row .auth-submit {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+}
+
 .telemetry-legend {
   background: var(--surface-1);
   border: 1px solid var(--border);

@@ -294,6 +294,7 @@ export const en = {
   'adminTrackCalibration.scale': 'Scale',
   'adminTrackCalibration.decrease': 'Decrease',
   'adminTrackCalibration.increase': 'Increase',
+  'adminTrackCalibration.reset': 'Reset',
   'adminTrackCalibration.save': 'Save',
   'adminTrackCalibration.saving': 'Saving…',
   'adminTrackCalibration.saved': 'Saved.',
