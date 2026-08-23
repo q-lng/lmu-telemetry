@@ -15,7 +15,6 @@ import type {
   TrackCatalogEntry,
 } from '../types';
 import { createServerDataSource, createWasmDataSource, type DataSource } from '../dataSource';
-import { findDistanceLapRange } from '../lapDistanceRange';
 import { ChannelPlot } from '../components/ChannelPlot';
 import { TrackMap } from '../components/TrackMap';
 import { TelemetryLegend } from '../components/TelemetryLegend';
@@ -241,6 +240,52 @@ function toDistanceX(t: number[], distRef: ChannelSeries | null): number[] {
     // drop right at the edge, since the fallback seconds value is tiny by comparison).
     return t[i] < distRef.t[0] ? firstValid : lastValid;
   });
+}
+
+/**
+ * The "Lap" event boundary and the point where "Lap Dist" actually resets to 0
+ * don't always coincide exactly (confirmed offset of ~0.5s / ~30-50m on some
+ * tracks/cars) — fetching [lap.startTs, lap.endTs] can then straddle a reset,
+ * mixing the tail of the previous lap with the start of the next one. This finds
+ * the actual reset points nearest the nominal boundaries and uses those instead.
+ */
+async function findDistanceLapRange(
+  ds: DataSource,
+  nominalStart: number,
+  nominalEnd: number,
+): Promise<{ from: number; to: number }> {
+  const PAD = 5;
+  const s = await ds.fetchChannelSeries('Lap Dist', {
+    from: Math.max(0, nominalStart - PAD),
+    to: nominalEnd + PAD,
+  });
+  const values = s.values.value as (number | null)[];
+  const resets: number[] = [];
+  for (let i = 1; i < s.t.length; i++) {
+    const v = values[i];
+    const prev = values[i - 1];
+    if (v != null && prev != null && v < prev - 100) resets.push(s.t[i]);
+  }
+  function nearest(target: number, exclude?: number): number {
+    let best = target;
+    let bestDiff = Infinity;
+    for (const r of resets) {
+      if (r === exclude) continue;
+      const diff = Math.abs(r - target);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = r;
+      }
+    }
+    return best;
+  }
+  if (resets.length === 0) return { from: nominalStart, to: nominalEnd };
+  const trueStart = nearest(nominalStart);
+  const trueEnd = nearest(nominalEnd, trueStart);
+  // `to` is an inclusive bound server-side — nudge it just under the next lap's
+  // reset sample so that first (~0m) sample doesn't tack a false "reset" onto
+  // the tail of this lap's window.
+  return { from: trueStart, to: trueEnd - 0.01 };
 }
 
 /** Inverts a lap's own (time, distance) pairs — which naturally give distance

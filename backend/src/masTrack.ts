@@ -119,25 +119,34 @@ function centerPoint(w: RawWaypoint): Point {
   return toMapPoint(w.pos[0], w.pos[2]);
 }
 
-/** Real-world lap length in meters, straight from the .mas centerline —
- * world coordinates are already in meters (see the module doc comment), so
- * this is just the closed loop's own perimeter, no unit conversion needed.
- * Persisted alongside the generated map (see admin.ts's map-from-mas route)
- * so the calibration tool can compare it against a reference lap's own real
- * "Lap Dist" telemetry to compute an exact scale factor, instead of the
- * admin eyeballing a slider against a bounding-box-fit approximation (the
- * driven line's own bounding box and the track's true edge bounding box
- * aren't quite the same shape, so contain-fitting the map image into the
- * trace's box was consistently off by a fixed factor on at least one real
- * track — confirmed needing a 1.07x manual correction). */
-export function computeLapLengthMeters(track: RawWaypoint[]): number {
-  let length = 0;
-  for (let i = 0; i < track.length; i++) {
-    const [ax, ay] = centerPoint(track[i]);
-    const [bx, by] = centerPoint(track[(i + 1) % track.length]);
-    length += Math.hypot(bx - ax, by - ay);
-  }
-  return length;
+/** The map's true track-edge bounding box, in real-world meters (no padding
+ * — see computeViewBox below for the padded version used to render the
+ * actual SVG). Persisted alongside the generated map (see admin.ts's
+ * map-from-mas route) so the calibration tool can compare its AREA against
+ * the reference lap's own GPS bounding box area to compute an exact scale
+ * factor.
+ *
+ * Comparing total lengths (e.g. lap perimeter vs "Lap Dist") doesn't work
+ * for this — both describe the same real track and always come out ~equal,
+ * telling you nothing about the actual bug: the map image is contain-fit
+ * into the GPS TRACE's own bounding box for display, which is the *driven
+ * line's* envelope (a real lap rarely touches every track edge everywhere),
+ * not the *track edges'* envelope the .mas geometry describes. Those two
+ * boxes are a similar shape but a different absolute size — confirmed
+ * needing a manual 1.07x scale correction on a real track.
+ *
+ * Area (rather than width/height individually) is used because it's
+ * rotation-invariant: the GPS box and the .mas box aren't necessarily
+ * oriented the same way (that's what the separate rotation calibration is
+ * for), so "width vs width" isn't a meaningful comparison, but scale² =
+ * area ratio holds regardless of the relative rotation between the two. */
+export function computeTrackBoundingBoxMeters(track: RawWaypoint[]): { width: number; height: number } {
+  const left = track.map((w) => edgePoint(w, w.widthLeft));
+  const right = track.map((w) => edgePoint(w, -w.widthRight));
+  const allPoints = [...left, ...right];
+  const xs = allPoints.map(([x]) => x);
+  const ys = allPoints.map(([, y]) => y);
+  return { width: Math.max(...xs) - Math.min(...xs) || 1, height: Math.max(...ys) - Math.min(...ys) || 1 };
 }
 
 function closedPathData(points: Point[]): string {
