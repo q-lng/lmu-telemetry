@@ -49,8 +49,6 @@ function minMax(arr: number[]): [number, number] {
   return [min, max];
 }
 
-const EARTH_METERS_PER_DEGREE = 111_320;
-
 /** Admin tool for matching a track's map.png to a real GPS trace — the trace
  * is always centered (see trackMapDraw.ts), and the map's position/rotation/
  * scale relative to that center are adjustable: drag the canvas to
@@ -258,26 +256,32 @@ export function AdminTrackCalibration() {
     };
   }, [selectedFile, selectedLap, laps]);
 
-  // Suggested scale: the .mas map's own real track-edge bounding box (area,
-  // meters²) vs the reference lap's own GPS bounding box (converted to
-  // meters² with the same cos-latitude correction trackMapDraw.ts's
-  // rendering uses) — area rather than width/height individually since it's
-  // rotation-invariant (the two boxes aren't necessarily oriented the same
-  // way; that's what the separate rotation slider is for). Only computable
-  // once the map's own bounding box is known (a manually-uploaded image map
-  // has no waypoint geometry to have computed it from — see
-  // backend/src/masTrack.ts's computeTrackBoundingBoxMeters).
+  // Suggested scale — the exact inverse of trackMapDraw.ts's own contain-fit
+  // math, not a separate geometric theory. At mapCalibration.scale=1, the map
+  // image is contain-fit into the GPS trace's own box: whichever axis is
+  // *more* constrained (map aspect vs trace aspect) lands exactly on that
+  // axis, and the other axis comes up short by imgAspect/boxAspect (or its
+  // reciprocal) — confirmed against real trackMapDraw.ts debug output
+  // (boxAspect 0.5971, imgAspect 0.6152 -> needed scale 1.030, matched
+  // exactly). Aspect ratios are unit-independent, so this never needs an
+  // absolute meters conversion for the GPS side, unlike an area/length
+  // comparison — only the .mas map's own bounding box (in meters) needs its
+  // padding reproduced (masTrack.ts's computeViewBox adds the same 3%-of-
+  // minSpan padding to both axes before the SVG's declared width/height,
+  // which is what naturalWidth/Height — and so imgAspect — actually reflect).
+  const MAS_PADDING_RATIO = 0.03;
   const suggestedScale = useMemo(() => {
     if (!gps || gps.lat.length === 0 || !entry?.mapBboxWidthM || !entry.mapBboxHeightM) return null;
     const [minLat, maxLat] = minMax(gps.lat);
     const [minLon, maxLon] = minMax(gps.lon);
     const lonCorrection = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-    const traceWidthM = (maxLon - minLon) * lonCorrection * EARTH_METERS_PER_DEGREE;
-    const traceHeightM = (maxLat - minLat) * EARTH_METERS_PER_DEGREE;
-    const traceArea = traceWidthM * traceHeightM;
-    const mapArea = entry.mapBboxWidthM * entry.mapBboxHeightM;
-    if (traceArea <= 0 || mapArea <= 0) return null;
-    return Math.sqrt(traceArea / mapArea);
+    const spanLat = maxLat - minLat;
+    const spanLonCorrected = (maxLon - minLon) * lonCorrection;
+    if (spanLat <= 0 || spanLonCorrected <= 0) return null;
+    const boxAspect = spanLonCorrected / spanLat;
+    const mapPad = Math.max(Math.min(entry.mapBboxWidthM, entry.mapBboxHeightM) * MAS_PADDING_RATIO, 5);
+    const imgAspect = (entry.mapBboxWidthM + 2 * mapPad) / (entry.mapBboxHeightM + 2 * mapPad);
+    return Math.max(imgAspect, boxAspect) / Math.min(imgAspect, boxAspect);
   }, [gps, entry?.mapBboxWidthM, entry?.mapBboxHeightM]);
 
   // Redraws on every visual change. `zoom` scales the canvas's own backing
