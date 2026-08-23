@@ -69,11 +69,18 @@ const WP_FASTEST_RE = /wp_pathinfo2=\(0,\s*([-\d.]+),/;
  * with wp_pathinfo2's FASTEST-path offset for the separate ideal-line
  * overlay (see generateIdealLineSvg).
  *
- * The coordinate mapping (world X, -Z -> map x, y) was verified against a
- * real recorded Spa GPS trace: winding direction and aspect ratio both
- * matched, confirming a plain rotation aligns the two — no mirroring
- * needed, so the existing calibration tool (rotation/position/scale) keeps
- * working unchanged against maps generated this way. */
+ * The coordinate mapping is (world X, -Z) -> (map x, y) — confirmed correct
+ * by fitting every axis/sign combination as a rigid similarity transform
+ * (rotation + uniform scale + translation, via ICP) against real Silverstone
+ * GPS data, matched against the trace's own SCREEN-space representation
+ * (frontend/src/trackMapDraw.ts's toXY deliberately Y-flips latitude for a
+ * north-up display — the .mas side has to be compared against that same
+ * flipped frame, not raw signed-degree math, or the fit looks wrong when
+ * it isn't). Against that correct reference frame, (X, -Z) lands at scale
+ * 1.0028, rotation -0.01°, 4m RMS residual (GPS noise floor); every other
+ * sign/axis combination, including plain (X, Z), lands 30-150m off. (An
+ * earlier pass "fixed" this to (X, Z) after validating against the wrong,
+ * unflipped frame — reverted once checked against the real one.) */
 export function parseMasWaypoints(text: string): RawWaypoint[] {
   const startIndices: number[] = [];
   const posMarker = /wp_pos=/g;
@@ -117,36 +124,6 @@ function edgePoint(w: RawWaypoint, offset: number): Point {
 
 function centerPoint(w: RawWaypoint): Point {
   return toMapPoint(w.pos[0], w.pos[2]);
-}
-
-/** The map's true track-edge bounding box, in real-world meters (no padding
- * — see computeViewBox below for the padded version used to render the
- * actual SVG). Persisted alongside the generated map (see admin.ts's
- * map-from-mas route) so the calibration tool can compare its AREA against
- * the reference lap's own GPS bounding box area to compute an exact scale
- * factor.
- *
- * Comparing total lengths (e.g. lap perimeter vs "Lap Dist") doesn't work
- * for this — both describe the same real track and always come out ~equal,
- * telling you nothing about the actual bug: the map image is contain-fit
- * into the GPS TRACE's own bounding box for display, which is the *driven
- * line's* envelope (a real lap rarely touches every track edge everywhere),
- * not the *track edges'* envelope the .mas geometry describes. Those two
- * boxes are a similar shape but a different absolute size — confirmed
- * needing a manual 1.07x scale correction on a real track.
- *
- * Area (rather than width/height individually) is used because it's
- * rotation-invariant: the GPS box and the .mas box aren't necessarily
- * oriented the same way (that's what the separate rotation calibration is
- * for), so "width vs width" isn't a meaningful comparison, but scale² =
- * area ratio holds regardless of the relative rotation between the two. */
-export function computeTrackBoundingBoxMeters(track: RawWaypoint[]): { width: number; height: number } {
-  const left = track.map((w) => edgePoint(w, w.widthLeft));
-  const right = track.map((w) => edgePoint(w, -w.widthRight));
-  const allPoints = [...left, ...right];
-  const xs = allPoints.map(([x]) => x);
-  const ys = allPoints.map(([, y]) => y);
-  return { width: Math.max(...xs) - Math.min(...xs) || 1, height: Math.max(...ys) - Math.min(...ys) || 1 };
 }
 
 function closedPathData(points: Point[]): string {
