@@ -8,6 +8,7 @@ import {
   updateAdminTrackMapCalibration,
 } from '../api';
 import { createServerDataSource } from '../dataSource';
+import { findDistanceLapRange } from '../lapDistanceRange';
 import { drawTrackMap } from '../trackMapDraw';
 import { formatLapTime } from '../lapTime';
 import type { LapInfo, SessionSummary, TrackCatalogEntry } from '../types';
@@ -69,6 +70,12 @@ export function AdminTrackCalibration() {
   const [offsetX, setOffsetX] = useState(0);
   const [offsetY, setOffsetY] = useState(0);
   const [scale, setScale] = useState(1);
+  // Exact scale correction computed from real distances (the .mas map's own
+  // lap length vs the selected lap's own "Lap Dist" telemetry) — an
+  // alternative to eyeballing the slider, which only fits the map image's
+  // bounding box to the driven line's bounding box (two shapes that are
+  // close but not identical, confirmed off by as much as 7% on one track).
+  const [suggestedScale, setSuggestedScale] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -242,6 +249,34 @@ export function AdminTrackCalibration() {
       cancelled = true;
     };
   }, [selectedFile, selectedLap, laps]);
+
+  // Suggested scale: the .mas map's own real lap length (meters) divided by
+  // the selected lap's own real "Lap Dist" length — both real-world
+  // distances, so their ratio is the exact factor needed to correct the
+  // bounding-box-fit approximation above. Only computable for a single real
+  // lap (not the whole session) and only once the map's own length is known
+  // (a manually-uploaded image map has no waypoint geometry to have computed
+  // it from — see backend/src/masTrack.ts's computeLapLengthMeters).
+  useEffect(() => {
+    setSuggestedScale(null);
+    if (!selectedFile || selectedLap === null || selectedLap === 'full' || !entry?.mapLapLengthM) return;
+    const lap = laps?.find((l) => l.lap === selectedLap);
+    if (!lap) return;
+    let cancelled = false;
+    const ds = createServerDataSource(selectedFile);
+    findDistanceLapRange(ds, lap.startTs, lap.endTs)
+      .then((range) => ds.fetchChannelSeries('Lap Dist', range))
+      .then((s) => {
+        if (cancelled) return;
+        const values = s.values.value as (number | null)[];
+        const maxDist = values.reduce<number>((m, v) => (v != null && v > m ? v : m), 0);
+        if (maxDist > 0) setSuggestedScale(entry.mapLapLengthM! / maxDist);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedFile, selectedLap, laps, entry?.mapLapLengthM]);
 
   // Redraws on every visual change. `zoom` scales the canvas's own backing
   // store and CSS size, not the logical width/height drawTrackMap works
@@ -482,6 +517,17 @@ export function AdminTrackCalibration() {
                     +
                   </button>
                 </div>
+                {suggestedScale !== null && (
+                  <div className="calibration-slider-row">
+                    <button
+                      type="button"
+                      className="modal-table-action"
+                      onClick={() => setScale(clamp(Number(suggestedScale.toFixed(2)), 0.2, 3))}
+                    >
+                      {t('adminTrackCalibration.applySuggestedScale', { value: suggestedScale.toFixed(2) })}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {entry.idealLineColor && (

@@ -292,6 +292,7 @@ export const en = {
   'adminTrackCalibration.zoom': 'Zoom',
   'adminTrackCalibration.rotation': 'Rotation',
   'adminTrackCalibration.scale': 'Scale',
+  'adminTrackCalibration.applySuggestedScale': (p: { value: string }) => `Use suggested scale (${p.value}×)`,
   'adminTrackCalibration.decrease': 'Decrease',
   'adminTrackCalibration.increase': 'Increase',
   'adminTrackCalibration.save': 'Save',

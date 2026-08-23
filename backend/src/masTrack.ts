@@ -119,6 +119,27 @@ function centerPoint(w: RawWaypoint): Point {
   return toMapPoint(w.pos[0], w.pos[2]);
 }
 
+/** Real-world lap length in meters, straight from the .mas centerline —
+ * world coordinates are already in meters (see the module doc comment), so
+ * this is just the closed loop's own perimeter, no unit conversion needed.
+ * Persisted alongside the generated map (see admin.ts's map-from-mas route)
+ * so the calibration tool can compare it against a reference lap's own real
+ * "Lap Dist" telemetry to compute an exact scale factor, instead of the
+ * admin eyeballing a slider against a bounding-box-fit approximation (the
+ * driven line's own bounding box and the track's true edge bounding box
+ * aren't quite the same shape, so contain-fitting the map image into the
+ * trace's box was consistently off by a fixed factor on at least one real
+ * track — confirmed needing a 1.07x manual correction). */
+export function computeLapLengthMeters(track: RawWaypoint[]): number {
+  let length = 0;
+  for (let i = 0; i < track.length; i++) {
+    const [ax, ay] = centerPoint(track[i]);
+    const [bx, by] = centerPoint(track[(i + 1) % track.length]);
+    length += Math.hypot(bx - ax, by - ay);
+  }
+  return length;
+}
+
 function closedPathData(points: Point[]): string {
   const [fx, fy] = points[0];
   const rest = points

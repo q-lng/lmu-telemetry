@@ -24,3 +24,9 @@ ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_rotation_deg DOUBLE PRECISION NO
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_offset_x DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_offset_y DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_scale DOUBLE PRECISION NOT NULL DEFAULT 1;
+
+-- Real-world lap length (meters) of the .mas-generated map's own centerline
+-- — see masTrack.ts's computeLapLengthMeters. Written once when a map is
+-- generated from a .mas upload; NULL for tracks with a manually-uploaded
+-- image map (no waypoint geometry to compute it from), so no DEFAULT here.
+ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_lap_length_m DOUBLE PRECISION;

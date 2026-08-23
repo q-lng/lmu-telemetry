@@ -175,6 +175,12 @@ export interface TrackCatalogEntry {
   mapOffsetX: number;
   mapOffsetY: number;
   mapScale: number;
+  // Real-world lap length (meters) of the .mas-generated map's own
+  // centerline — null for a manually-uploaded image map. Lets the
+  // calibration tool suggest an exact mapScale from a reference lap's own
+  // "Lap Dist" telemetry instead of eyeballing the slider. See
+  // backend/src/masTrack.ts's computeLapLengthMeters.
+  mapLapLengthM: number | null;
   // Color/stroke-width of <slug>-idealline.svg (the game's own FASTEST-path
   // racing line, generated alongside the map from a .mas upload — see
   // backend/src/masTrack.ts) — both null when no ideal-line overlay exists
