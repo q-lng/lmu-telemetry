@@ -158,6 +158,6 @@ export async function registerCars(app: FastifyInstance): Promise<void> {
     // See tracks.ts's identical route for why `return` matters here — without
     // it this async handler's promise resolves before the stream has piped
     // any bytes, and Fastify ends the reply early with an empty body.
-    return reply.type(found.contentType).send(found.stream);
+    return reply.header('Cache-Control', 'no-store').type(found.contentType).send(found.stream);
   });
 }

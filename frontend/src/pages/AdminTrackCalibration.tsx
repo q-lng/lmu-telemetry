@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   fetchSessions,
@@ -35,6 +35,21 @@ function roundTo(value: number, step: number): number {
   const decimals = (step.toString().split('.')[1] ?? '').length;
   return Number(value.toFixed(decimals));
 }
+
+// Loop-based rather than Math.min/max(...arr) — a full session's GPS trace
+// can have enough samples to risk the engine's argument-count limit (same
+// reasoning as trackMapDraw.ts's own minMax helper).
+function minMax(arr: number[]): [number, number] {
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of arr) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return [min, max];
+}
+
+const EARTH_METERS_PER_DEGREE = 111_320;
 
 /** Admin tool for matching a track's map.png to a real GPS trace — the trace
  * is always centered (see trackMapDraw.ts), and the map's position/rotation/
@@ -242,6 +257,28 @@ export function AdminTrackCalibration() {
       cancelled = true;
     };
   }, [selectedFile, selectedLap, laps]);
+
+  // Suggested scale: the .mas map's own real track-edge bounding box (area,
+  // meters²) vs the reference lap's own GPS bounding box (converted to
+  // meters² with the same cos-latitude correction trackMapDraw.ts's
+  // rendering uses) — area rather than width/height individually since it's
+  // rotation-invariant (the two boxes aren't necessarily oriented the same
+  // way; that's what the separate rotation slider is for). Only computable
+  // once the map's own bounding box is known (a manually-uploaded image map
+  // has no waypoint geometry to have computed it from — see
+  // backend/src/masTrack.ts's computeTrackBoundingBoxMeters).
+  const suggestedScale = useMemo(() => {
+    if (!gps || gps.lat.length === 0 || !entry?.mapBboxWidthM || !entry.mapBboxHeightM) return null;
+    const [minLat, maxLat] = minMax(gps.lat);
+    const [minLon, maxLon] = minMax(gps.lon);
+    const lonCorrection = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
+    const traceWidthM = (maxLon - minLon) * lonCorrection * EARTH_METERS_PER_DEGREE;
+    const traceHeightM = (maxLat - minLat) * EARTH_METERS_PER_DEGREE;
+    const traceArea = traceWidthM * traceHeightM;
+    const mapArea = entry.mapBboxWidthM * entry.mapBboxHeightM;
+    if (traceArea <= 0 || mapArea <= 0) return null;
+    return Math.sqrt(traceArea / mapArea);
+  }, [gps, entry?.mapBboxWidthM, entry?.mapBboxHeightM]);
 
   // Redraws on every visual change. `zoom` scales the canvas's own backing
   // store and CSS size, not the logical width/height drawTrackMap works
@@ -482,6 +519,17 @@ export function AdminTrackCalibration() {
                     +
                   </button>
                 </div>
+                {suggestedScale !== null && (
+                  <div className="calibration-slider-row">
+                    <button
+                      type="button"
+                      className="modal-table-action"
+                      onClick={() => setScale(clamp(Number(suggestedScale.toFixed(2)), 0.2, 3))}
+                    >
+                      {t('adminTrackCalibration.applySuggestedScale', { value: suggestedScale.toFixed(2) })}
+                    </button>
+                  </div>
+                )}
               </div>
 
               {entry.idealLineColor && (

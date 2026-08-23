@@ -73,6 +73,6 @@ export async function registerManufacturers(app: FastifyInstance): Promise<void>
       return;
     }
     // See tracks.ts's identical route for why `return` matters here.
-    return reply.type(found.contentType).send(found.stream);
+    return reply.header('Cache-Control', 'no-store').type(found.contentType).send(found.stream);
   });
 }

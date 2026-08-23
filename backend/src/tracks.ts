@@ -22,6 +22,14 @@ export interface TrackCatalogEntry {
   mapOffsetX: number;
   mapOffsetY: number;
   mapScale: number;
+  // Real-world track-edge bounding box (meters) of the .mas-generated map
+  // (see masTrack.ts's computeTrackBoundingBoxMeters) — null for a
+  // manually-uploaded image map, with no waypoint geometry to compute it
+  // from. Lets the calibration tool suggest an exact mapScale (by comparing
+  // areas — rotation-invariant, unlike comparing width/height directly)
+  // instead of the admin eyeballing a slider.
+  mapBboxWidthM: number | null;
+  mapBboxHeightM: number | null;
   // Parsed back out of <slug>-idealline.svg (see masTrack.ts) rather than
   // stored in their own DB columns — both null when no ideal-line overlay
   // has been generated for this track yet.
@@ -40,6 +48,8 @@ interface TrackRow {
   map_offset_x: number;
   map_offset_y: number;
   map_scale: number;
+  map_bbox_width_m: number | null;
+  map_bbox_height_m: number | null;
 }
 
 export const TRACK_PHOTOS_DIR = path.join(DATA_DIR, 'track-photos');
@@ -48,7 +58,8 @@ export const SLUG_RE = /^[a-z0-9-]{1,64}$/;
 
 const SELECT_TRACK_SQL = `
   SELECT t.slug, t.name, t.country, t.dlc_slug, d.name AS dlc_name, d.color AS dlc_color,
-         t.map_rotation_deg, t.map_offset_x, t.map_offset_y, t.map_scale
+         t.map_rotation_deg, t.map_offset_x, t.map_offset_y, t.map_scale,
+         t.map_bbox_width_m, t.map_bbox_height_m
   FROM tracks t
   LEFT JOIN dlcs d ON d.slug = t.dlc_slug
 `;
@@ -79,6 +90,8 @@ function withAssets(row: TrackRow): TrackCatalogEntry {
     mapOffsetX: row.map_offset_x,
     mapOffsetY: row.map_offset_y,
     mapScale: row.map_scale,
+    mapBboxWidthM: row.map_bbox_width_m,
+    mapBboxHeightM: row.map_bbox_height_m,
     idealLineColor: idealLine.color,
     idealLineWidth: idealLine.width,
   };
@@ -178,6 +191,13 @@ export async function updateTrackMapCalibration(slug: string, patch: TrackMapCal
   return findTrackBySlug(slug);
 }
 
+// Written once at .mas map-generation time (see admin.ts's map-from-mas
+// route) — not part of TrackMapCalibrationPatch since it's derived from the
+// upload itself, never a value the admin types in directly.
+export async function updateTrackMapBoundingBox(slug: string, widthM: number, heightM: number): Promise<void> {
+  await pgQuery(`UPDATE tracks SET map_bbox_width_m = $2, map_bbox_height_m = $3 WHERE slug = $1`, [slug, widthM, heightM]);
+}
+
 export async function registerTracks(app: FastifyInstance): Promise<void> {
   // Public catalog listing — powers the /tracks page. Unlike /api/admin/tracks
   // this needs no auth: it's the same site content the individual track pages
@@ -233,6 +253,10 @@ export async function registerTracks(app: FastifyInstance): Promise<void> {
     // resolves right after send() is called (before the stream has piped any
     // bytes), and Fastify finalizes the response early — 200 with
     // Content-Length: 0 and an empty body, for every file, every time.
-    return reply.type(found.contentType).send(found.stream);
+    // No caching — track photos/maps get re-uploaded or regenerated under the
+    // exact same filename (e.g. re-running "Generate from .mas"), and a
+    // browser silently serving a stale cached copy after that looks
+    // identical to a real data/calibration bug from the admin's side.
+    return reply.header('Cache-Control', 'no-store').type(found.contentType).send(found.stream);
   });
 }
