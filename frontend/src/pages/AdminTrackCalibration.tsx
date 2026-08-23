@@ -353,6 +353,17 @@ export function AdminTrackCalibration() {
     // and never attach once the real canvas element shows up.
   }, [entry?.slug, entry?.mapExt, noSession]);
 
+  // Local-only — resets the draft sliders back to identity, same as any other
+  // slider drag. Doesn't touch the server until the admin hits Save, so an
+  // accidental reset is a no-op if they just navigate away instead.
+  function handleReset() {
+    setRotationDeg(0);
+    setOffsetX(0);
+    setOffsetY(0);
+    setScale(1);
+    setSaved(false);
+  }
+
   async function handleSave() {
     setSaving(true);
     setError(null);
@@ -581,9 +592,14 @@ export function AdminTrackCalibration() {
               )}
 
               {error && <div className="auth-error">{error}</div>}
-              <button className="auth-submit" disabled={saving} onClick={handleSave}>
-                {saving ? t('adminTrackCalibration.saving') : t('adminTrackCalibration.save')}
-              </button>
+              <div className="calibration-slider-row">
+                <button className="modal-table-action" disabled={saving} onClick={handleReset}>
+                  {t('adminTrackCalibration.reset')}
+                </button>
+                <button className="auth-submit" disabled={saving} onClick={handleSave}>
+                  {saving ? t('adminTrackCalibration.saving') : t('adminTrackCalibration.save')}
+                </button>
+              </div>
               {saved && !saving && <p className="field-hint">{t('adminTrackCalibration.saved')}</p>}
             </div>
           </div>

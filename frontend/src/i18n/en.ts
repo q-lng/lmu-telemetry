@@ -298,6 +298,7 @@ export const en = {
   'adminTrackCalibration.autoCalibrateUnavailable': "Couldn't read this track's map geometry — try re-generating the map from .mas first.",
   'adminTrackCalibration.decrease': 'Decrease',
   'adminTrackCalibration.increase': 'Increase',
+  'adminTrackCalibration.reset': 'Reset',
   'adminTrackCalibration.save': 'Save',
   'adminTrackCalibration.saving': 'Saving…',
   'adminTrackCalibration.saved': 'Saved.',
