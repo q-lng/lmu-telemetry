@@ -24,10 +24,3 @@ ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_rotation_deg DOUBLE PRECISION NO
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_offset_x DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_offset_y DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_scale DOUBLE PRECISION NOT NULL DEFAULT 1;
-
--- Real-world track-edge bounding box (meters) of the .mas-generated map —
--- see masTrack.ts's computeTrackBoundingBoxMeters. Written once when a map
--- is generated from a .mas upload; NULL for tracks with a manually-uploaded
--- image map (no waypoint geometry to compute it from), so no DEFAULT here.
-ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_bbox_width_m DOUBLE PRECISION;
-ALTER TABLE tracks ADD COLUMN IF NOT EXISTS map_bbox_height_m DOUBLE PRECISION;

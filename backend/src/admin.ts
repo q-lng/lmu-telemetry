@@ -32,7 +32,6 @@ import {
   listUnmatchedTrackNames,
   updateTrack,
   updateTrackMapCalibration,
-  updateTrackMapBoundingBox,
   SLUG_RE,
   TRACK_PHOTOS_DIR,
 } from './tracks.js';
@@ -64,7 +63,6 @@ import {
   generateIdealLineSvg,
   recolorIdealLineSvg,
   resizeIdealLineSvg,
-  computeTrackBoundingBoxMeters,
 } from './masTrack.js';
 
 const PSEUDO_RE = /^[a-zA-Z0-9_-]{3,32}$/;
@@ -470,13 +468,11 @@ export async function registerAdmin(app: FastifyInstance): Promise<void> {
       let bandSvg: string;
       let edgesSvg: string;
       let idealLineSvg: string;
-      let bbox: { width: number; height: number };
       try {
         const track = parseMasWaypoints(extractMasContent(buffer).toString('utf8'));
         bandSvg = generateTrackMapSvg(track, 'band');
         edgesSvg = generateTrackMapSvg(track, 'edges');
         idealLineSvg = generateIdealLineSvg(track);
-        bbox = computeTrackBoundingBoxMeters(track);
       } catch {
         reply.code(400).send({ error: 'INVALID_MAS_FILE' });
         return;
@@ -484,7 +480,6 @@ export async function registerAdmin(app: FastifyInstance): Promise<void> {
       writeImageAtomic(TRACK_PHOTOS_DIR, `${req.params.slug}-map`, 'svg', Buffer.from(bandSvg, 'utf8'));
       fs.writeFileSync(path.join(TRACK_PHOTOS_DIR, `${req.params.slug}-map-alt.svg`), edgesSvg, 'utf8');
       fs.writeFileSync(path.join(TRACK_PHOTOS_DIR, `${req.params.slug}-idealline.svg`), idealLineSvg, 'utf8');
-      await updateTrackMapBoundingBox(req.params.slug, bbox.width, bbox.height);
       reply.send(await findTrackBySlug(req.params.slug));
     },
   );

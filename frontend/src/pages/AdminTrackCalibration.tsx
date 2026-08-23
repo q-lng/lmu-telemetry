@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   fetchSessions,
@@ -9,6 +9,7 @@ import {
 } from '../api';
 import { createServerDataSource } from '../dataSource';
 import { drawTrackMap } from '../trackMapDraw';
+import { computeAutoCalibration, parseMasSvgGeometry } from '../trackAutoCalibration';
 import { formatLapTime } from '../lapTime';
 import type { LapInfo, SessionSummary, TrackCatalogEntry } from '../types';
 import { t } from '../i18n';
@@ -34,19 +35,6 @@ function clamp(value: number, min: number, max: number): number {
 function roundTo(value: number, step: number): number {
   const decimals = (step.toString().split('.')[1] ?? '').length;
   return Number(value.toFixed(decimals));
-}
-
-// Loop-based rather than Math.min/max(...arr) — a full session's GPS trace
-// can have enough samples to risk the engine's argument-count limit (same
-// reasoning as trackMapDraw.ts's own minMax helper).
-function minMax(arr: number[]): [number, number] {
-  let min = Infinity;
-  let max = -Infinity;
-  for (const v of arr) {
-    if (v < min) min = v;
-    if (v > max) max = v;
-  }
-  return [min, max];
 }
 
 /** Admin tool for matching a track's map.png to a real GPS trace — the trace
@@ -256,33 +244,47 @@ export function AdminTrackCalibration() {
     };
   }, [selectedFile, selectedLap, laps]);
 
-  // Suggested scale — the exact inverse of trackMapDraw.ts's own contain-fit
-  // math, not a separate geometric theory. At mapCalibration.scale=1, the map
-  // image is contain-fit into the GPS trace's own box: whichever axis is
-  // *more* constrained (map aspect vs trace aspect) lands exactly on that
-  // axis, and the other axis comes up short by imgAspect/boxAspect (or its
-  // reciprocal) — confirmed against real trackMapDraw.ts debug output
-  // (boxAspect 0.5971, imgAspect 0.6152 -> needed scale 1.030, matched
-  // exactly). Aspect ratios are unit-independent, so this never needs an
-  // absolute meters conversion for the GPS side, unlike an area/length
-  // comparison — only the .mas map's own bounding box (in meters) needs its
-  // padding reproduced (masTrack.ts's computeViewBox adds the same 3%-of-
-  // minSpan padding to both axes before the SVG's declared width/height,
-  // which is what naturalWidth/Height — and so imgAspect — actually reflect).
-  const MAS_PADDING_RATIO = 0.03;
-  const suggestedScale = useMemo(() => {
-    if (!gps || gps.lat.length === 0 || !entry?.mapBboxWidthM || !entry.mapBboxHeightM) return null;
-    const [minLat, maxLat] = minMax(gps.lat);
-    const [minLon, maxLon] = minMax(gps.lon);
-    const lonCorrection = Math.cos((((minLat + maxLat) / 2) * Math.PI) / 180);
-    const spanLat = maxLat - minLat;
-    const spanLonCorrected = (maxLon - minLon) * lonCorrection;
-    if (spanLat <= 0 || spanLonCorrected <= 0) return null;
-    const boxAspect = spanLonCorrected / spanLat;
-    const mapPad = Math.max(Math.min(entry.mapBboxWidthM, entry.mapBboxHeightM) * MAS_PADDING_RATIO, 5);
-    const imgAspect = (entry.mapBboxWidthM + 2 * mapPad) / (entry.mapBboxHeightM + 2 * mapPad);
-    return Math.max(imgAspect, boxAspect) / Math.min(imgAspect, boxAspect);
-  }, [gps, entry?.mapBboxWidthM, entry?.mapBboxHeightM]);
+  // Auto-calibrate: fetches the map SVG's own markup (same points
+  // masTrack.ts generated it from, in the same real-world-meter units),
+  // fits it against the reference lap's real GPS trace via ICP (Iterative
+  // Closest Point — a similarity-transform registration, not a bounding-box
+  // heuristic), and converts the result into rotation/offset/scale by
+  // inverting drawTrackMap's own contain-fit + rotate/translate placement.
+  // Verified against real data: sub-pixel residual (<1px on the 600x420
+  // admin canvas) once fitted correctly. Not a useMemo — this fetches the
+  // SVG's raw text (separately from the <img> already loaded for display),
+  // so it's triggered explicitly by the button rather than on every
+  // gps/entry change.
+  const [autoCalibrating, setAutoCalibrating] = useState(false);
+  const [autoCalibrationError, setAutoCalibrationError] = useState<string | null>(null);
+
+  async function handleAutoCalibrate() {
+    if (!entry?.mapExt || !gps || gps.lat.length === 0) return;
+    setAutoCalibrating(true);
+    setAutoCalibrationError(null);
+    try {
+      const svgText = await fetch(`/api/track-photos/${entry.slug}-map.${entry.mapExt}`).then((r) => r.text());
+      const geometry = parseMasSvgGeometry(svgText);
+      if (!geometry || !mapImage) {
+        setAutoCalibrationError(t('adminTrackCalibration.autoCalibrateUnavailable'));
+        return;
+      }
+      const result = computeAutoCalibration(geometry, mapImage.naturalWidth, mapImage.naturalHeight, BASE_WIDTH, BASE_HEIGHT, gps.lat, gps.lon);
+      if (!result) {
+        setAutoCalibrationError(t('adminTrackCalibration.autoCalibrateUnavailable'));
+        return;
+      }
+      setRotationDeg(clamp(roundTo(result.rotationDeg, 0.1), -180, 180));
+      setOffsetX(result.offsetX);
+      setOffsetY(result.offsetY);
+      setScale(clamp(roundTo(result.scale, 0.01), 0.2, 3));
+      setSaved(false);
+    } catch (err) {
+      setAutoCalibrationError((err as Error).message);
+    } finally {
+      setAutoCalibrating(false);
+    }
+  }
 
   // Redraws on every visual change. `zoom` scales the canvas's own backing
   // store and CSS size, not the logical width/height drawTrackMap works
@@ -434,6 +436,13 @@ export function AdminTrackCalibration() {
 
             <div className="track-map-calibration-controls">
               <div className="field">
+                <button className="auth-submit" disabled={autoCalibrating || !gps} onClick={handleAutoCalibrate}>
+                  {autoCalibrating ? t('adminTrackCalibration.autoCalibrating') : t('adminTrackCalibration.autoCalibrate')}
+                </button>
+                <p className="field-hint">{t('adminTrackCalibration.autoCalibrateHint')}</p>
+                {autoCalibrationError && <div className="auth-error">{autoCalibrationError}</div>}
+              </div>
+              <div className="field">
                 <strong>{t('adminTrackCalibration.zoom')} ({zoom.toFixed(1)}×)</strong>
                 <div className="calibration-slider-row">
                   <button
@@ -523,17 +532,6 @@ export function AdminTrackCalibration() {
                     +
                   </button>
                 </div>
-                {suggestedScale !== null && (
-                  <div className="calibration-slider-row">
-                    <button
-                      type="button"
-                      className="modal-table-action"
-                      onClick={() => setScale(clamp(Number(suggestedScale.toFixed(2)), 0.2, 3))}
-                    >
-                      {t('adminTrackCalibration.applySuggestedScale', { value: suggestedScale.toFixed(2) })}
-                    </button>
-                  </div>
-                )}
               </div>
 
               {entry.idealLineColor && (

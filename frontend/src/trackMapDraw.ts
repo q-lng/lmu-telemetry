@@ -75,12 +75,18 @@ function minMax(arrays: number[][]): [number, number] {
  * Pure function (no DOM/React state) so both the read-only TrackMap.tsx and
  * the interactive AdminTrackCalibration.tsx share the exact same drawing
  * logic instead of maintaining two copies. */
-export function drawTrackMap(ctx: CanvasRenderingContext2D, opts: DrawTrackMapOptions): void {
-  const { width, height, lat, lon, t, cursorT, viewRange, mapImage, mapCalibration, idealLineImage, extraTraces, traceColor = '#3987e5' } = opts;
-  if (lat.length === 0) return;
-
-  // Union with any compared laps' traces so the bounding box/scale fits all
-  // of them, not just the primary one.
+/** The trace's own lat/lon -> canvas-pixel mapping, plus the pixel box it
+ * occupies — shared by drawTrackMap (rendering) and the admin calibration
+ * tool's auto-calibrate fit, so the two can never quietly diverge on the
+ * cos-latitude correction, padding, or centering math (a past bug came from
+ * exactly that kind of duplicated, drifted logic). */
+export function computeTraceBox(
+  width: number,
+  height: number,
+  lat: number[],
+  lon: number[],
+  extraTraces?: ExtraTrace[],
+): { toXY: (la: number, lo_: number) => [number, number]; boxWidth: number; boxHeight: number } {
   const [minLat, maxLat] = minMax([lat, ...(extraTraces?.map((tr) => tr.lat) ?? [])]);
   const [minLon, maxLon] = minMax([lon, ...(extraTraces?.map((tr) => tr.lon) ?? [])]);
   const pad = 16;
@@ -102,21 +108,30 @@ export function drawTrackMap(ctx: CanvasRenderingContext2D, opts: DrawTrackMapOp
   // viewer's responsive-width one. Using the canvas box instead made a
   // calibration done in the admin tool land in the wrong place everywhere
   // else, since the two boxes only coincide by accident.
-  const traceWidth = spanLonCorrected * scale;
-  const traceHeight = spanLat * scale;
+  const boxWidth = spanLonCorrected * scale;
+  const boxHeight = spanLat * scale;
   // Center the trace in the canvas rather than anchoring it to the pad — the
   // box the trace fits into isn't necessarily the same aspect ratio as the
   // canvas, so anchoring at (pad, height-pad) left it sitting bottom-left
   // instead of in the middle (very visible once a *centered* map image is
   // drawn behind it and the two don't line up).
-  const marginX = (width - traceWidth) / 2;
-  const marginY = (height - traceHeight) / 2;
+  const marginX = (width - boxWidth) / 2;
+  const marginY = (height - boxHeight) / 2;
 
   const toXY = (la: number, lo_: number): [number, number] => {
     const x = marginX + (lo_ - minLon) * lonCorrection * scale;
     const y = height - marginY - (la - minLat) * scale;
     return [x, y];
   };
+
+  return { toXY, boxWidth, boxHeight };
+}
+
+export function drawTrackMap(ctx: CanvasRenderingContext2D, opts: DrawTrackMapOptions): void {
+  const { width, height, lat, lon, t, cursorT, viewRange, mapImage, mapCalibration, idealLineImage, extraTraces, traceColor = '#3987e5' } = opts;
+  if (lat.length === 0) return;
+
+  const { toXY, boxWidth: traceWidth, boxHeight: traceHeight } = computeTraceBox(width, height, lat, lon, extraTraces);
 
   ctx.clearRect(0, 0, width, height);
 
